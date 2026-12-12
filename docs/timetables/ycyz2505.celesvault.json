@@ -1,0 +1,549 @@
+{
+  "subjects": [
+    {
+      "id": "subject-01",
+      "name": "英语"
+    },
+    {
+      "id": "subject-02",
+      "name": "语文"
+    },
+    {
+      "id": "subject-03",
+      "name": "数学"
+    },
+    {
+      "id": "subject-04",
+      "name": "生物"
+    },
+    {
+      "id": "subject-05",
+      "name": "美术"
+    },
+    {
+      "id": "subject-06",
+      "name": "化学"
+    },
+    {
+      "id": "subject-07",
+      "name": "体育"
+    },
+    {
+      "id": "subject-08",
+      "name": "班会"
+    },
+    {
+      "id": "subject-09",
+      "name": "物理"
+    },
+    {
+      "id": "subject-10",
+      "name": "自习"
+    },
+    {
+      "id": "subject-11",
+      "name": "音乐"
+    },
+    {
+      "id": "subject-12",
+      "name": "活动"
+    },
+    {
+      "id": "subject-13",
+      "name": "心/通"
+    },
+    {
+      "id": "subject-14",
+      "name": "物/化"
+    },
+    {
+      "id": "subject-15",
+      "name": "政治"
+    }
+  ],
+  "slots": [
+    {
+      "id": "reading",
+      "label": "早读",
+      "start": "06:53",
+      "end": "07:40",
+      "isClass": true
+    },
+    {
+      "id": "class-1",
+      "label": "第一节课",
+      "start": "07:43",
+      "end": "08:35",
+      "isClass": true
+    },
+    {
+      "id": "class-2",
+      "label": "第二节课",
+      "start": "08:58",
+      "end": "09:50",
+      "isClass": true
+    },
+    {
+      "id": "class-3",
+      "label": "第三节课",
+      "start": "09:53",
+      "end": "10:45",
+      "isClass": true
+    },
+    {
+      "id": "class-4",
+      "label": "第四节课",
+      "start": "10:48",
+      "end": "11:40",
+      "isClass": true
+    },
+    {
+      "id": "class-5",
+      "label": "第五节课",
+      "start": "13:45",
+      "end": "14:45",
+      "isClass": true
+    },
+    {
+      "id": "class-6",
+      "label": "第六节课",
+      "start": "14:48",
+      "end": "15:40",
+      "isClass": true
+    },
+    {
+      "id": "class-7",
+      "label": "第七节课",
+      "start": "15:43",
+      "end": "16:35",
+      "isClass": true
+    },
+    {
+      "id": "class-8",
+      "label": "第八节课",
+      "start": "16:58",
+      "end": "17:40",
+      "isClass": true
+    },
+    {
+      "id": "evening-1",
+      "label": "第一节晚自习",
+      "start": "18:13",
+      "end": "19:05",
+      "isClass": true
+    },
+    {
+      "id": "evening-2",
+      "label": "第二节晚自习",
+      "start": "19:08",
+      "end": "20:00",
+      "isClass": true
+    },
+    {
+      "id": "evening-3",
+      "label": "第三节晚自习",
+      "start": "20:03",
+      "end": "20:50",
+      "isClass": true
+    },
+    {
+      "id": "evening-4",
+      "label": "第四节晚自习",
+      "start": "20:53",
+      "end": "21:40",
+      "isClass": true
+    }
+  ],
+  "lessons": [
+    {
+      "weekday": 1,
+      "slotId": "reading",
+      "subjectId": "subject-01",
+      "enabled": true
+    },
+    {
+      "weekday": 1,
+      "slotId": "class-1",
+      "subjectId": "subject-02",
+      "enabled": true
+    },
+    {
+      "weekday": 1,
+      "slotId": "class-2",
+      "subjectId": "subject-03",
+      "enabled": true
+    },
+    {
+      "weekday": 1,
+      "slotId": "class-3",
+      "subjectId": "subject-04",
+      "enabled": true
+    },
+    {
+      "weekday": 1,
+      "slotId": "class-4",
+      "subjectId": "subject-05",
+      "enabled": true
+    },
+    {
+      "weekday": 1,
+      "slotId": "class-5",
+      "subjectId": "subject-01",
+      "enabled": true
+    },
+    {
+      "weekday": 1,
+      "slotId": "class-6",
+      "subjectId": "subject-06",
+      "enabled": true
+    },
+    {
+      "weekday": 1,
+      "slotId": "class-7",
+      "subjectId": "subject-07",
+      "enabled": true
+    },
+    {
+      "weekday": 1,
+      "slotId": "class-8",
+      "subjectId": "subject-08",
+      "enabled": true
+    },
+    {
+      "weekday": 1,
+      "slotId": "evening-1",
+      "subjectId": "subject-09",
+      "enabled": true
+    },
+    {
+      "weekday": 1,
+      "slotId": "evening-2",
+      "subjectId": "subject-10",
+      "enabled": true
+    },
+    {
+      "weekday": 1,
+      "slotId": "evening-3",
+      "subjectId": "subject-02",
+      "enabled": true
+    },
+    {
+      "weekday": 1,
+      "slotId": "evening-4",
+      "subjectId": "subject-10",
+      "enabled": true
+    },
+    {
+      "weekday": 2,
+      "slotId": "reading",
+      "subjectId": "subject-02",
+      "enabled": true
+    },
+    {
+      "weekday": 2,
+      "slotId": "class-1",
+      "subjectId": "subject-09",
+      "enabled": true
+    },
+    {
+      "weekday": 2,
+      "slotId": "class-2",
+      "subjectId": "subject-06",
+      "enabled": true
+    },
+    {
+      "weekday": 2,
+      "slotId": "class-3",
+      "subjectId": "subject-03",
+      "enabled": true
+    },
+    {
+      "weekday": 2,
+      "slotId": "class-4",
+      "subjectId": "subject-11",
+      "enabled": true
+    },
+    {
+      "weekday": 2,
+      "slotId": "class-5",
+      "subjectId": "subject-02",
+      "enabled": true
+    },
+    {
+      "weekday": 2,
+      "slotId": "class-6",
+      "subjectId": "subject-04",
+      "enabled": true
+    },
+    {
+      "weekday": 2,
+      "slotId": "class-7",
+      "subjectId": "subject-01",
+      "enabled": true
+    },
+    {
+      "weekday": 2,
+      "slotId": "class-8",
+      "subjectId": "subject-12",
+      "enabled": true
+    },
+    {
+      "weekday": 2,
+      "slotId": "evening-1",
+      "subjectId": "subject-04",
+      "enabled": true
+    },
+    {
+      "weekday": 2,
+      "slotId": "evening-2",
+      "subjectId": "subject-06",
+      "enabled": true
+    },
+    {
+      "weekday": 2,
+      "slotId": "evening-3",
+      "subjectId": "subject-06",
+      "enabled": true
+    },
+    {
+      "weekday": 2,
+      "slotId": "evening-4",
+      "subjectId": "subject-10",
+      "enabled": true
+    },
+    {
+      "weekday": 3,
+      "slotId": "reading",
+      "subjectId": "subject-01",
+      "enabled": true
+    },
+    {
+      "weekday": 3,
+      "slotId": "class-1",
+      "subjectId": "subject-01",
+      "enabled": true
+    },
+    {
+      "weekday": 3,
+      "slotId": "class-2",
+      "subjectId": "subject-03",
+      "enabled": true
+    },
+    {
+      "weekday": 3,
+      "slotId": "class-3",
+      "subjectId": "subject-09",
+      "enabled": true
+    },
+    {
+      "weekday": 3,
+      "slotId": "class-4",
+      "subjectId": "subject-13",
+      "enabled": true
+    },
+    {
+      "weekday": 3,
+      "slotId": "class-5",
+      "subjectId": "subject-02",
+      "enabled": true
+    },
+    {
+      "weekday": 3,
+      "slotId": "class-6",
+      "subjectId": "subject-10",
+      "enabled": true
+    },
+    {
+      "weekday": 3,
+      "slotId": "class-7",
+      "subjectId": "subject-10",
+      "enabled": true
+    },
+    {
+      "weekday": 3,
+      "slotId": "class-8",
+      "subjectId": "subject-10",
+      "enabled": true
+    },
+    {
+      "weekday": 3,
+      "slotId": "evening-1",
+      "subjectId": "subject-09",
+      "enabled": true
+    },
+    {
+      "weekday": 3,
+      "slotId": "evening-2",
+      "subjectId": "subject-03",
+      "enabled": true
+    },
+    {
+      "weekday": 3,
+      "slotId": "evening-3",
+      "subjectId": "subject-10",
+      "enabled": true
+    },
+    {
+      "weekday": 3,
+      "slotId": "evening-4",
+      "subjectId": "subject-10",
+      "enabled": true
+    },
+    {
+      "weekday": 4,
+      "slotId": "reading",
+      "subjectId": "subject-02",
+      "enabled": true
+    },
+    {
+      "weekday": 4,
+      "slotId": "class-1",
+      "subjectId": "subject-04",
+      "enabled": true
+    },
+    {
+      "weekday": 4,
+      "slotId": "class-2",
+      "subjectId": "subject-09",
+      "enabled": true
+    },
+    {
+      "weekday": 4,
+      "slotId": "class-3",
+      "subjectId": "subject-06",
+      "enabled": true
+    },
+    {
+      "weekday": 4,
+      "slotId": "class-4",
+      "subjectId": "subject-03",
+      "enabled": true
+    },
+    {
+      "weekday": 4,
+      "slotId": "class-5",
+      "subjectId": "subject-01",
+      "enabled": true
+    },
+    {
+      "weekday": 4,
+      "slotId": "class-6",
+      "subjectId": "subject-02",
+      "enabled": true
+    },
+    {
+      "weekday": 4,
+      "slotId": "class-7",
+      "subjectId": "subject-07",
+      "enabled": true
+    },
+    {
+      "weekday": 4,
+      "slotId": "class-8",
+      "subjectId": "subject-12",
+      "enabled": true
+    },
+    {
+      "weekday": 4,
+      "slotId": "evening-1",
+      "subjectId": "subject-01",
+      "enabled": true
+    },
+    {
+      "weekday": 4,
+      "slotId": "evening-2",
+      "subjectId": "subject-01",
+      "enabled": true
+    },
+    {
+      "weekday": 4,
+      "slotId": "evening-3",
+      "subjectId": "subject-04",
+      "enabled": true
+    },
+    {
+      "weekday": 4,
+      "slotId": "evening-4",
+      "subjectId": "subject-10",
+      "enabled": true
+    },
+    {
+      "weekday": 5,
+      "slotId": "reading",
+      "subjectId": "subject-14",
+      "enabled": true
+    },
+    {
+      "weekday": 5,
+      "slotId": "class-1",
+      "subjectId": "subject-07",
+      "enabled": true
+    },
+    {
+      "weekday": 5,
+      "slotId": "class-2",
+      "subjectId": "subject-02",
+      "enabled": true
+    },
+    {
+      "weekday": 5,
+      "slotId": "class-3",
+      "subjectId": "subject-15",
+      "enabled": true
+    },
+    {
+      "weekday": 5,
+      "slotId": "class-4",
+      "subjectId": "subject-04",
+      "enabled": true
+    },
+    {
+      "weekday": 5,
+      "slotId": "class-5",
+      "subjectId": "subject-09",
+      "enabled": true
+    },
+    {
+      "weekday": 5,
+      "slotId": "class-6",
+      "subjectId": "subject-06",
+      "enabled": true
+    },
+    {
+      "weekday": 5,
+      "slotId": "class-7",
+      "subjectId": "subject-03",
+      "enabled": true
+    },
+    {
+      "weekday": 5,
+      "slotId": "class-8",
+      "subjectId": "subject-01",
+      "enabled": true
+    },
+    {
+      "weekday": 7,
+      "slotId": "evening-1",
+      "subjectId": "subject-03",
+      "enabled": true
+    },
+    {
+      "weekday": 7,
+      "slotId": "evening-2",
+      "subjectId": "subject-03",
+      "enabled": true
+    },
+    {
+      "weekday": 7,
+      "slotId": "evening-3",
+      "subjectId": "subject-02",
+      "enabled": true
+    },
+    {
+      "weekday": 7,
+      "slotId": "evening-4",
+      "subjectId": "subject-10",
+      "enabled": true
+    }
+  ]
+}
