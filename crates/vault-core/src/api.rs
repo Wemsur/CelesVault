@@ -136,6 +136,8 @@ pub struct AppSettings {
     pub window_height: u32,
     pub window_maximized: bool,
     pub close_noticed: bool,
+    #[serde(default = "default_excluded_course_notice_enabled")]
+    pub excluded_course_notice_enabled: bool,
     #[serde(default = "default_notification_seconds")]
     pub notification_seconds: u32,
     #[serde(default)]
@@ -169,6 +171,7 @@ impl Default for AppearanceSettings {
 }
 
 fn default_notification_seconds() -> u32 { 6 }
+fn default_excluded_course_notice_enabled() -> bool { true }
 
 impl Default for AppSettings {
     fn default() -> Self {
@@ -176,7 +179,9 @@ impl Default for AppSettings {
             home_direction: "horizontal".into(), horizontal_ratio: 0.5, vertical_ratio: 0.5,
             horizontal_target_ratio: 0.5, vertical_target_ratio: 0.5, library_ratio: 0.5,
             scale_percent: 100, show_hidden: false, browser_view: "grid".into(),
-            window_width: 1280, window_height: 800, window_maximized: false, close_noticed: false, notification_seconds: default_notification_seconds(), appearance: AppearanceSettings::default(),
+            window_width: 1280, window_height: 800, window_maximized: false, close_noticed: false,
+            excluded_course_notice_enabled: default_excluded_course_notice_enabled(),
+            notification_seconds: default_notification_seconds(), appearance: AppearanceSettings::default(),
         }
     }
 }

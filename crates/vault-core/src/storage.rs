@@ -35,6 +35,17 @@ pub(crate) struct ThumbnailRecord {
     pub identity: Identity, pub size: u64, pub created: u64, pub used: u64,
 }
 
+/// 明确排除原因的只读结果；不携带文件事件或源信息。
+pub(crate) enum CaptureAdmission { Allowed, Excluded(ExcludedCourse), Rejected }
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ExcludedCourse {
+    pub course_id:String, pub subject_id:String, pub subject_name:String,
+    pub start_unix_ms:u64, pub end_unix_ms:u64,
+}
+impl ExcludedCourse {
+    pub(crate) fn contains(&self,time:u64)->bool {self.start_unix_ms<=time && time<self.end_unix_ms}
+}
+
 pub struct Store {
     pub root: PathBuf,
     pub configured_root: PathBuf,
@@ -220,11 +231,23 @@ impl Store {
     }
 
     // 只读预判：不物化日期、不登记事件，不访问源文件。
-    pub fn capture_allowed(&self,detected:u64) -> Result<bool,String> {
+    pub(crate) fn capture_admission(&self,detected:u64) -> Result<CaptureAdmission,String> {
         self.validate()?;
         let date=event_date(detected)?;
         let courses=match self.prospective_snapshot(&date,now_ms())? {Some(courses)=>courses,None=>self.course_views(&date)?};
-        Ok(capture_course_allowed(&self.settings,classified(&courses,&date,detected)?))
+        let course=classified(&courses,&date,detected)?;
+        if capture_course_allowed(&self.settings,course) {return Ok(CaptureAdmission::Allowed);}
+        if let Some(id)=&course.subject_id
+            && config::identifier(id,"科目 ID").is_ok()
+            && course.slot_id.is_some()
+            && self.settings.excluded_subject_ids.contains(id) {
+            return Ok(CaptureAdmission::Excluded(ExcludedCourse {course_id:course.id.clone(),subject_id:id.clone(),
+                subject_name:course.subject_name.clone(),start_unix_ms:course.start_unix_ms,end_unix_ms:course.end_unix_ms}));
+        }
+        Ok(CaptureAdmission::Rejected)
+    }
+    pub fn capture_allowed(&self,detected:u64) -> Result<bool,String> {
+        Ok(matches!(self.capture_admission(detected)?,CaptureAdmission::Allowed))
     }
     pub fn accept(&mut self,source:String,identity:Identity,size:u64,detected:u64) -> Result<bool,String> {
         self.validate()?;

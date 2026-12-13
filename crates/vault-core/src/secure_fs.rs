@@ -140,6 +140,9 @@ impl DirectoryGuard {
         if snapshot(&probe)?.identity!=*last {return Err("GUID 目录已经换代，不向替代卷写入".into());}
         Ok(())
     }
+    pub(crate) fn identity(&self)->Result<Identity,String> {
+        self._identities.last().cloned().ok_or("目录没有可验证原卷身份".into())
+    }
     pub fn display_path(&self)->Result<PathBuf,String> {
         self.validate()?;
         let file=self._handles.last().ok_or("目录句柄不可用")?;

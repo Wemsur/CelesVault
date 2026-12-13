@@ -8,6 +8,7 @@ mod fs_jobs;
 mod path_guard;
 mod devices;
 mod monitoring_cleanup;
+mod exclusion_notice;
 #[cfg(all(windows, debug_assertions))]
 mod dev_lifecycle;
 
@@ -21,8 +22,12 @@ pub fn run() {
 		.plugin(tauri_plugin_dialog::init())
 		.plugin(tauri_plugin_opener::init())
 		.manage(services::Services::new())
+		.manage(exclusion_notice::NoticeHost::default())
 		.invoke_handler(tauri::generate_handler![
 			commands::runtime_info,
+			exclusion_notice::excluded_notice_init,
+			exclusion_notice::excluded_notice_ready,
+			exclusion_notice::excluded_notice_confirm,
 			commands::window_state,
 			commands::set_interface_scale,
 			commands::minimize_window,
@@ -60,6 +65,8 @@ pub fn run() {
 			}
 			tray::install(app)?;
 			services::start_status_updates(app.handle().clone());
+			#[cfg(windows)]
+			exclusion_notice::start(app.handle().clone());
 			if let Some(window) = app.get_webview_window("main") {
 				if let Ok(config) = app.state::<services::Services>().engine.config() {
 					window.set_size(tauri::LogicalSize::new(config.app.window_width, config.app.window_height))?;

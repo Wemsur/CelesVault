@@ -25,7 +25,7 @@
 			"zoomHotkeysEnabled": false
 		}],
 		"security": {
-			"capabilities": ["main-window"],
+			"capabilities": ["main-window", "excluded-course-notice"],
 			"devCsp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src ipc: http://ipc.localhost http://127.0.0.1:8006 http://localhost:8006 ws://127.0.0.1:8006 ws://localhost:8006; object-src 'none'; base-uri 'self'; frame-src 'none'",
 			"csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src ipc: http://ipc.localhost; object-src 'none'; base-uri 'self'; frame-src 'none'"
 		}

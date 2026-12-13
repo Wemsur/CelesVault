@@ -6,6 +6,10 @@ impl ArchiveLease {pub fn display_path(&self)->Result<PathBuf,String> {Err(unava
 pub struct VaultEngine;
 impl VaultEngine {
     pub fn new()->Arc<Self> {Arc::new(Self)}
+    pub fn excluded_notice_snapshot(&self)->Result<crate::ExcludedNoticeUpdate,String> {Err(unavailable())}
+    pub fn wait_excluded_notice_change(&self,_revision:u64,_timeout:std::time::Duration)->Result<crate::ExcludedNoticeUpdate,String> {Err(unavailable())}
+    pub fn finish_excluded_notice(&self,_generation:u64)->Result<(),String> {Err(unavailable())}
+    pub fn signal_excluded_notice(&self) {}
     pub fn status(&self)->Result<EngineStatus,String> {
         Ok(EngineStatus {data_root:None,monitor_state:"error".into(),monitor_detail:"真实监测/归档仅支持 Windows，未回退到浏览器模拟".into(),pending_count:0,failed_count:0,has_errors:true,health:vec!["当前平台不支持 Windows ETW 与卷/文件身份校验".into()]})
     }

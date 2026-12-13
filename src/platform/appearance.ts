@@ -1,6 +1,7 @@
 import { computed, ref, watch } from 'vue'
 import { useVaultStore } from '@/stores/vault'
 import type { AppearanceSettings } from './appearance-types'
+import { applyTheme } from './theme'
 
 const preview = ref<AppearanceSettings | null>(null)
 const systemDark = ref(matchMedia('(prefers-color-scheme: dark)').matches)
@@ -13,16 +14,11 @@ export function useAppearance() {
 	return { settings, dark, preview }
 }
 export function initializeAppearance() {
-	const { settings, dark } = useAppearance()
+	const { settings } = useAppearance()
 	systemDark.value = systemQuery.matches
 	systemQuery.addEventListener('change', systemChanged)
-	const stop = watch([() => settings.value.hue, dark], ([hue, isDark]) => {
-		const html = document.documentElement
-		html.classList.remove('dark-mode','light-mode','customdark-mode','customlight-mode')
-		html.classList.add(isDark ? 'customdark-mode' : 'customlight-mode')
-		html.style.setProperty('--brand-hue', String(hue))
-		html.style.colorScheme = isDark ? 'dark' : 'light'
-		document.querySelector('meta[name="color-scheme"]')?.setAttribute('content', isDark ? 'dark' : 'light')
+	const stop = watch([() => settings.value.theme, () => settings.value.hue, systemDark], ([theme, hue, isSystemDark]) => {
+		applyTheme(theme, hue, isSystemDark)
 	}, { immediate: true })
 	return () => { stop(); systemQuery.removeEventListener('change', systemChanged) }
 }

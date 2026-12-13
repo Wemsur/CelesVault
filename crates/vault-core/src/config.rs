@@ -229,6 +229,20 @@ pub fn parse_config(text: &str) -> Result<ConfigBundle, String> {
 mod tests {
     use super::*;
     #[test]
+    fn excluded_notice_defaults_true_and_rejects_non_booleans() {
+        let mut value=serde_json::to_value(ConfigBundle::default()).unwrap();
+        value["app"].as_object_mut().unwrap().remove("excludedCourseNoticeEnabled");
+        assert!(parse_config(&value.to_string()).unwrap().app.excluded_course_notice_enabled);
+        for enabled in [false,true] {
+            value["app"]["excludedCourseNoticeEnabled"]=serde_json::json!(enabled);
+            assert_eq!(parse_config(&value.to_string()).unwrap().app.excluded_course_notice_enabled,enabled);
+        }
+        for invalid in [serde_json::json!(null),serde_json::json!("true"),serde_json::json!(1),serde_json::json!([])] {
+            value["app"]["excludedCourseNoticeEnabled"]=invalid;
+            assert!(parse_config(&value.to_string()).is_err());
+        }
+    }
+    #[test]
     fn excluded_subjects_are_backward_compatible_and_strict() {
         let mut value=serde_json::to_value(ConfigBundle::default()).unwrap();
         value["capture"].as_object_mut().unwrap().remove("excludedSubjectIds");

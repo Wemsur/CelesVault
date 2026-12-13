@@ -8,6 +8,7 @@ pub(crate) struct Inner {
     pub recent_error:Option<String>, pub health:Vec<String>, pub health_errors:bool,
     pub verified_archives:HashMap<String,archive::VerifiedArchive>, pub shutdown:bool,
     pub capture_activity:Option<CaptureActivity>,
+    pub excluded_notice:crate::notice::state::State, pub notice_root_generation:u64,
 }
 impl Inner {
     // 与 accept/完成信号共用 inner 锁排序；即使两次宿主轮询间已完成，也保留最新事件。
@@ -18,9 +19,20 @@ impl Inner {
 }
 pub(crate) struct Shared {
     pub inner:Mutex<Inner>, pub wake:Condvar, pub wait:Mutex<()>, pub activity:Arc<ArchiveActivity>, pub course_admission:Mutex<()>,
+    pub notice_signal:crate::notice::state::Signal,
 }
 impl Shared {
-    pub fn capture_error(&self,error:String) {if let Ok(mut i)=lock(&self.inner) {i.capture_running=false;i.capture_error=Some(bounded(error));}}
+    pub(crate) fn invalidate_notice(&self,inner:&mut Inner) {
+        inner.excluded_notice.invalidate();let _=self.notice_signal.notify();
+    }
+    pub(crate) fn refresh_notice(&self,inner:&mut Inner,now:u64)->Result<(),String> {
+        match inner.excluded_notice.valid(inner,now) {
+            Ok(true)=>Ok(()),
+            Ok(false)=>{self.invalidate_notice(inner);Ok(())},
+            Err(error)=>{self.invalidate_notice(inner);Err(error)},
+        }
+    }
+    pub fn capture_error(&self,error:String) {if let Ok(mut i)=lock(&self.inner) {i.capture_running=false;i.capture_error=Some(bounded(error));self.invalidate_notice(&mut i);}}
     pub fn capture_started(&self) {if let Ok(mut i)=lock(&self.inner) {i.capture_running=true;i.capture_error=None;}}
     pub fn note_capture_error(&self,error:String) {if let Ok(mut i)=lock(&self.inner) {i.recent_error=Some(bounded(error));}}
     pub fn capture_health(&self,c:capture::probe::model::Counters,h:capture::probe::model::TraceHealth,unknown:u64,identity:u64) {
@@ -57,8 +69,35 @@ impl VaultEngine {
     pub fn new()->Arc<Self> {
         Arc::new(Self {shared:Arc::new(Shared {inner:Mutex::new(Inner {store:None,paused:false,capture_resume_after:0,capture_event_after:0,switching:false,
             capture_running:false,capture_error:None,worker_error:None,recent_error:None,health:Vec::new(),health_errors:false,
-            verified_archives:HashMap::new(),shutdown:false,capture_activity:None}),wake:Condvar::new(),wait:Mutex::new(()),activity:Arc::new(ArchiveActivity::default()),course_admission:Mutex::new(())}),service:Mutex::new(None),lifecycle:Mutex::new(())})
+            verified_archives:HashMap::new(),shutdown:false,capture_activity:None,excluded_notice:Default::default(),notice_root_generation:0}),wake:Condvar::new(),wait:Mutex::new(()),activity:Arc::new(ArchiveActivity::default()),course_admission:Mutex::new(()),notice_signal:Default::default()}),service:Mutex::new(None),lifecycle:Mutex::new(())})
     }
+    /// 只读重验证，不物化日快照或打开源文件；错误也先撤销旧提示。
+    pub fn excluded_notice_snapshot(&self)->Result<crate::ExcludedNoticeUpdate,String> {
+        let mut inner=lock(&self.shared.inner)?;
+        // 一次课次重验失败已撤销当前提示，不应使宿主永久停止接收之后的课次。
+        if let Err(error)=self.shared.refresh_notice(&mut inner,storage::now_ms()) {
+            inner.recent_error=Some(bounded(error));
+        }
+        let revision=*lock(&self.shared.notice_signal.revision)?;
+        Ok(crate::ExcludedNoticeUpdate {revision,notice:inner.excluded_notice.notice(),shutdown:inner.shutdown})
+    }
+    /// 专用版本条件变量；inner 和宿主锁都不能带入等待。
+    pub fn wait_excluded_notice_change(&self,revision:u64,timeout:Duration)->Result<crate::ExcludedNoticeUpdate,String> {
+        let snapshot=self.excluded_notice_snapshot()?;
+        if snapshot.revision!=revision || snapshot.shutdown {return Ok(snapshot);}
+        let guard=lock(&self.shared.notice_signal.revision)?;
+        let (guard,_)=self.shared.notice_signal.changed.wait_timeout_while(guard,timeout,|current|*current==revision)
+            .map_err(|_|"提示等待状态锁已损坏".to_string())?;
+        drop(guard);
+        self.excluded_notice_snapshot()
+    }
+    pub fn finish_excluded_notice(&self,generation:u64)->Result<(),String> {
+        let mut inner=lock(&self.shared.inner)?;
+        inner.excluded_notice.finish(generation);
+        self.shared.notice_signal.notify()
+    }
+    /// 宿主 ready/显示/销毁信号，不获取 inner，也不执行窗口操作。
+    pub fn signal_excluded_notice(&self) {let _=self.shared.notice_signal.notify();}
     /// 托盘专用运行时快照，不改变跨平台 EngineStatus/前端协议。
     pub fn capture_activity(&self)->Result<Option<CaptureActivity>,String> {Ok(lock(&self.shared.inner)?.capture_activity)}
     pub fn status(&self)->Result<EngineStatus,String> {
@@ -105,12 +144,13 @@ impl VaultEngine {
                 }
             }
             inner.switching=true;
+            self.shared.invalidate_notice(&mut inner);
         }
         if let Err(error)=self.stop_service() {self.transition_error(&error);return Err(error);}
         match Store::open(path) {
             Ok(store)=>{
                 let mut inner=lock(&self.shared.inner)?;
-                inner.store=Some(store);inner.switching=false;inner.capture_running=false;inner.capture_error=None;inner.worker_error=None;inner.recent_error=None;
+                inner.store=Some(store);inner.notice_root_generation=inner.notice_root_generation.saturating_add(1);inner.switching=false;inner.capture_running=false;inner.capture_error=None;inner.worker_error=None;inner.recent_error=None;
                 inner.health.clear();inner.health_errors=false;inner.verified_archives.clear();
             }
             Err(error)=>{
@@ -130,16 +170,21 @@ impl VaultEngine {
         let mut inner=lock(&self.shared.inner)?;ready(&inner)?;
         let capture_changed=inner.store.as_ref().is_some_and(|s|s.settings!=bundle.capture);
         let exclusion_changed=inner.store.as_ref().is_some_and(|s|s.settings.excluded_subject_ids!=bundle.capture.excluded_subject_ids);
+        let notice_changed=inner.store.as_ref().is_some_and(|s|capture_changed || s.bundle.timetable!=bundle.timetable
+            || s.bundle.app.excluded_course_notice_enabled!=bundle.app.excluded_course_notice_enabled
+            || s.bundle.app.appearance.theme!=bundle.app.appearance.theme || s.bundle.app.appearance.hue!=bundle.app.appearance.hue
+            || s.bundle.app.scale_percent!=bundle.app.scale_percent);
         if !exclusion_changed {
             let saved=inner.store.as_mut().ok_or("数据目录尚未配置")?.save_config(bundle)?;
             if capture_changed {
                 inner.capture_resume_after=storage::now_ms();
                 inner.capture_event_after=inner.capture_event_after.max(inner.capture_resume_after);
             }
+            if notice_changed {self.shared.invalidate_notice(&mut inner);}
             self.shared.wake.notify_all();return Ok(saved);
         }
         // stop–commit–resume：等待期间不持有 worker 需要的 inner 锁。
-        inner.switching=true;inner.capture_running=false;drop(inner);
+        inner.switching=true;inner.capture_running=false;self.shared.invalidate_notice(&mut inner);drop(inner);
         if let Err(error)=self.stop_service() {self.transition_error(&error);return Err(error);}
         let saved=(|| {
             let mut inner=lock(&self.shared.inner)?;
@@ -166,7 +211,7 @@ impl VaultEngine {
         let _lifecycle=lock(&self.lifecycle)?;
         {let mut inner=lock(&self.shared.inner)?;
             if inner.shutdown{return Err("引擎已经关闭".into());}
-            inner.switching=true;inner.capture_running=false;
+            inner.switching=true;inner.capture_running=false;self.shared.invalidate_notice(&mut inner);
         }
         // 即使当前线程停止困难，也先履行用户要求的其他同名实例清理。
         let processes=cleanup();
@@ -199,7 +244,7 @@ impl VaultEngine {
             let mut inner=lock(&self.shared.inner)?;
             if inner.shutdown {return Err("引擎已经关闭".into());}
             inner.store.as_ref().ok_or("数据目录尚未配置")?.validate()?;
-            inner.switching=true;inner.capture_running=false;
+            inner.switching=true;inner.capture_running=false;self.shared.invalidate_notice(&mut inner);
         }
         if let Err(error)=self.stop_service() {self.transition_error(&error);return Err(error);}
         let recovered=(|| {let inner=lock(&self.shared.inner)?;inner.store.as_ref().ok_or("数据目录尚未配置")?.recover_copying()})();
@@ -208,7 +253,7 @@ impl VaultEngine {
     }
     fn transition_error(&self,error:&str) {
         if let Ok(mut inner)=lock(&self.shared.inner) {
-            inner.switching=true;inner.capture_running=false;inner.worker_error=Some(bounded(error.into()));
+            inner.switching=true;inner.capture_running=false;self.shared.invalidate_notice(&mut inner);inner.worker_error=Some(bounded(error.into()));
         }
     }
     fn resume_service(&self)->Result<(),String> {
@@ -268,7 +313,8 @@ impl VaultEngine {
     pub fn change_course(&self,course_id:String,subject_id:String)->Result<(),String> {
         let _lifecycle=lock(&self.lifecycle)?;let _admission=lock(&self.shared.course_admission)?;
         let mut inner=lock(&self.shared.inner)?;ready(&inner)?;
-        inner.store.as_mut().ok_or("数据目录尚未配置")?.change_course(&course_id,&subject_id)
+        inner.store.as_mut().ok_or("数据目录尚未配置")?.change_course(&course_id,&subject_id)?;
+        self.shared.invalidate_notice(&mut inner);Ok(())
     }
     pub fn library(&self,query:LibraryQuery)->Result<LibraryPage,String> {
         let _lifecycle=lock(&self.lifecycle)?;let inner=lock(&self.shared.inner)?;ready(&inner)?;
@@ -330,7 +376,7 @@ impl VaultEngine {
     }
     pub fn pause(&self,paused:bool)->Result<EngineStatus,String> {
         let _lifecycle=lock(&self.lifecycle)?;
-        {let mut inner=lock(&self.shared.inner)?;if inner.shutdown {return Err("引擎已关闭".into());}inner.paused=paused;inner.capture_resume_after=storage::now_ms();inner.capture_event_after=inner.capture_event_after.max(inner.capture_resume_after);}
+        {let mut inner=lock(&self.shared.inner)?;if inner.shutdown {return Err("引擎已关闭".into());}inner.paused=paused;inner.capture_resume_after=storage::now_ms();inner.capture_event_after=inner.capture_event_after.max(inner.capture_resume_after);self.shared.invalidate_notice(&mut inner);}
         self.status()
     }
     pub fn dismiss_failed(&self,task_id:String)->Result<(),String> {
@@ -371,17 +417,17 @@ impl VaultEngine {
     pub fn source_defaults(&self)->Result<Vec<SourceRule>,String> {Ok(capture::source_defaults())}
     pub fn shutdown(&self) {
         let Ok(_lifecycle)=lock(&self.lifecycle) else {return;};
-        if let Ok(mut inner)=lock(&self.shared.inner) {inner.shutdown=true;inner.switching=true;inner.capture_running=false;}
+        if let Ok(mut inner)=lock(&self.shared.inner) {inner.shutdown=true;inner.switching=true;inner.capture_running=false;self.shared.invalidate_notice(&mut inner);}
         if let Err(error)=self.stop_service() {if let Ok(mut inner)=lock(&self.shared.inner) {inner.worker_error=Some(bounded(error));}}
     }
     fn start_service(&self)->Result<(),String> {
         let mut service=lock(&self.service)?;
         if service.is_some() {return Err("已有后台服务所有者，拒绝覆盖活动线程句柄".into());}
-        {let mut inner=lock(&self.shared.inner)?;inner.switching=true;inner.capture_running=false;}
+        {let mut inner=lock(&self.shared.inner)?;inner.switching=true;inner.capture_running=false;self.shared.invalidate_notice(&mut inner);}
         let stop=Arc::new(AtomicBool::new(false));let worker_shared=self.shared.clone();let worker_stop=stop.clone();
         let worker=thread::Builder::new().name("celesvault-archive".into()).spawn(move|| {
             let result=std::panic::catch_unwind(std::panic::AssertUnwindSafe(||worker_loop(worker_shared.clone(),worker_stop)));
-            if result.is_err() && let Ok(mut inner)=lock(&worker_shared.inner) {inner.worker_error=Some("归档后台异常中止；保留意图等待恢复".into());}
+            if result.is_err() && let Ok(mut inner)=lock(&worker_shared.inner) {inner.worker_error=Some("归档后台异常中止；保留意图等待恢复".into());worker_shared.invalidate_notice(&mut inner);}
         }).map_err(|e| {let error=format!("无法启动归档后台：{e}");self.transition_error(&error);error})?;
         let shared=self.shared.clone();let capture_stop=stop.clone();let (started,ready)=mpsc::channel();
         let capture=thread::Builder::new().name("celesvault-capture".into()).spawn(move|| {
@@ -411,6 +457,7 @@ impl VaultEngine {
     }
     fn stop_service(&self)->Result<(),String> {self.stop_service_for(Duration::from_secs(15))}
     fn stop_service_for(&self,timeout:Duration)->Result<(),String> {
+        {let mut inner=lock(&self.shared.inner)?;inner.capture_running=false;self.shared.invalidate_notice(&mut inner);}
         let mut owner=lock(&self.service)?;let mut errors=Vec::new();
         if let Some(service)=owner.as_mut() {
             if let Some(error)=&service.stop_error {return Err(error.clone());}
@@ -479,6 +526,154 @@ mod policy_tests {
     }
     fn event(actual:u64,observed:u64)->capture::probe::model::FileEvent {
         capture::probe::model::FileEvent {sequence:1,event_unix_ms:actual,observed_unix_ms:observed,path:"C:\\绝不打开.docx".into(),operation:"open".into(),event_id:64,opcode:64,version:0,header_pid:1,header_tid:1,issuing_tid:None,attributed_pid:None,attribution_source:String::new(),process:None,file_object:None,file_key:None,io_size:None}
+    }
+    fn notice_fixture()->(Fixture,Arc<VaultEngine>,Vec<CourseView>,CaptureSettings) {
+        let mut fixture=Fixture::new();let mut store=fixture.store.take().unwrap();let courses=setup(&mut store);
+        let mut bundle=store.bundle.clone();bundle.capture.excluded_subject_ids=vec!["excluded".into(),"allowed".into()];
+        store.save_config(bundle).unwrap();let settings=store.settings.clone();
+        let engine=VaultEngine::new();{
+            let mut inner=lock(&engine.shared.inner).unwrap();inner.store=Some(store);inner.capture_running=true;
+        }
+        (fixture,engine,courses,settings)
+    }
+    fn notice_candidate(engine:&VaultEngine,settings:&CaptureSettings,actual:u64,now:u64) {
+        assert!(capture::admitted_source_at(&engine.shared,settings,&event(actual,actual+1),&AtomicBool::new(false),||now,
+            ||->Result<(),String> {panic!("排除候选绝不能调用 metadata opener")}).unwrap().is_none());
+    }
+    fn pending(engine:&VaultEngine)->Option<crate::ExcludedCourseNotice> {lock(&engine.shared.inner).unwrap().excluded_notice.notice()}
+    #[test]
+    fn excluded_notice_uses_actual_class_interval_and_never_materializes_or_opens_source() {
+        let (_fixture,engine,courses,settings)=notice_fixture();let first=&courses[0];let second=&courses[1];
+        for (actual,now) in [(first.start_unix_ms-1,first.start_unix_ms),(first.start_unix_ms,first.start_unix_ms-1),
+            (first.end_unix_ms,first.end_unix_ms),(first.start_unix_ms,second.start_unix_ms)] {
+            notice_candidate(&engine,&settings,actual,now);assert!(pending(&engine).is_none());
+        }
+        // 课前、课间与迟到事件均不消耗第一次；start 包含，end 不包含。
+        notice_candidate(&engine,&settings,first.start_unix_ms,first.start_unix_ms);
+        let notice=pending(&engine).unwrap();assert_eq!(notice.course_id,first.id);
+        assert_eq!(notice.subject_name,"排除科目");assert_eq!(notice.end_unix_ms,first.end_unix_ms);
+        for opcode in [64,67] {
+            let mut candidate=event(first.start_unix_ms+1,first.start_unix_ms+2);candidate.opcode=opcode;
+            assert!(capture::admitted_source_at(&engine.shared,&settings,&candidate,&AtomicBool::new(false),||first.start_unix_ms+1,
+                ||->Result<(),String> {panic!("重复 open/read 不打开源")}).unwrap().is_none());
+            assert_eq!(pending(&engine).unwrap().generation,notice.generation);
+        }
+        {
+            let inner=lock(&engine.shared.inner).unwrap();let store=inner.store.as_ref().unwrap();
+            for table in ["day_snapshots","courses","tasks","aliases","usages","entities"] {
+                assert_eq!(store.connection.query_row(&format!("SELECT count(*) FROM {table}"),[],|row|row.get::<_,u64>(0)).unwrap(),0);
+            }
+        }
+        {let mut inner=lock(&engine.shared.inner).unwrap();engine.shared.refresh_notice(&mut inner,first.end_unix_ms).unwrap();}
+        assert!(pending(&engine).is_none());
+        notice_candidate(&engine,&settings,second.start_unix_ms,second.start_unix_ms);
+        let next=pending(&engine).unwrap();assert_ne!(notice.generation,next.generation);
+        engine.finish_excluded_notice(notice.generation).unwrap();assert_eq!(pending(&engine),Some(next.clone()));
+        engine.finish_excluded_notice(next.generation).unwrap();assert!(pending(&engine).is_none());
+        notice_candidate(&engine,&settings,second.start_unix_ms+1,second.start_unix_ms+1);assert!(pending(&engine).is_none());
+    }
+    #[test]
+    fn notice_dedup_survives_monitor_restart_pause_subject_change_and_root_round_trip() {
+        let (_fixture,engine,courses,settings)=notice_fixture();let now=courses[0].start_unix_ms;
+        notice_candidate(&engine,&settings,now,now);let first=pending(&engine).unwrap();
+        // 模拟完整停止/启动边界，不启动真实 ETW。
+        engine.stop_service().unwrap();assert!(pending(&engine).is_none());
+        {
+            let mut inner=lock(&engine.shared.inner).unwrap();inner.capture_running=true;
+            inner.notice_root_generation+=2; // 换根再回原根也不能重置原根机会。
+        }
+        notice_candidate(&engine,&settings,now+1,now+1);assert!(pending(&engine).is_none());
+        // 同课次改为另一排除科目，去重键不含 subject ID。
+        {
+            let mut inner=lock(&engine.shared.inner).unwrap();let store=inner.store.as_mut().unwrap();
+            let mut bundle=store.bundle.clone();bundle.timetable.lessons.iter_mut().filter(|lesson|lesson.slot_id=="first").for_each(|lesson|lesson.subject_id="allowed".into());
+            store.save_config(bundle).unwrap();
+        }
+        notice_candidate(&engine,&settings,now+2,now+2);assert!(pending(&engine).is_none());
+        engine.finish_excluded_notice(first.generation).unwrap();
+        // 同引擎不同根拥有独立机会。
+        let mut other=Fixture::new();let mut store=other.store.take().unwrap();setup(&mut store);
+        let mut bundle=store.bundle.clone();bundle.capture=settings.clone();store.save_config(bundle).unwrap();
+        let original=lock(&engine.shared.inner).unwrap().store.replace(store).unwrap();
+        notice_candidate(&engine,&settings,now+3,now+3);assert!(pending(&engine).is_some());
+        engine.finish_excluded_notice(pending(&engine).unwrap().generation).unwrap();
+        let other_store=lock(&engine.shared.inner).unwrap().store.replace(original).unwrap();drop(other_store);
+        notice_candidate(&engine,&settings,now+4,now+4);assert!(pending(&engine).is_none());
+        // 新进程状态（新 engine）不加载提醒账本。
+        let fresh=VaultEngine::new();{
+            let mut inner=lock(&engine.shared.inner).unwrap();let mut target=lock(&fresh.shared.inner).unwrap();
+            target.store=inner.store.take();target.capture_running=true;
+        }
+        notice_candidate(&fresh,&settings,now+5,now+5);assert!(pending(&fresh).is_some());drop(fresh);
+    }
+    #[test]
+    fn notice_invalidates_for_pause_stop_errors_shutdown_and_relevant_saved_settings() {
+        for transition in ["paused","switching","stopped","shutdown","capture-error","worker-error","root","disabled","theme","hue","scale"] {
+            let (_fixture,engine,courses,settings)=notice_fixture();let now=courses[0].start_unix_ms;
+            notice_candidate(&engine,&settings,now,now);assert!(pending(&engine).is_some());
+            let before=*lock(&engine.shared.notice_signal.revision).unwrap();
+            {
+                let mut inner=lock(&engine.shared.inner).unwrap();
+                match transition {
+                    "paused"=>inner.paused=true,"switching"=>inner.switching=true,"stopped"=>inner.capture_running=false,
+                    "shutdown"=>inner.shutdown=true,"capture-error"=>inner.capture_error=Some("停止".into()),
+                    "worker-error"=>inner.worker_error=Some("停止".into()),"root"=>inner.notice_root_generation+=1,
+                    other=>{let app=&mut inner.store.as_mut().unwrap().bundle.app;match other {
+                        "disabled"=>app.excluded_course_notice_enabled=false,"theme"=>app.appearance.theme="customlight".into(),
+                        "hue"=>app.appearance.hue+=1,"scale"=>app.scale_percent+=1,_=>unreachable!(),
+                    }},
+                }
+                engine.shared.refresh_notice(&mut inner,now).unwrap();
+            }
+            assert!(pending(&engine).is_none(),"{transition}");assert!(*lock(&engine.shared.notice_signal.revision).unwrap()>before);
+        }
+    }
+    #[test]
+    fn unrelated_window_save_keeps_pending_but_config_toggle_and_pause_close_it() {
+        let (_fixture,engine,courses,settings)=notice_fixture();let now=courses[0].start_unix_ms;
+        notice_candidate(&engine,&settings,now,now);let notice=pending(&engine).unwrap();
+        let mut bundle=engine.config().unwrap();bundle.app.window_width+=1;bundle.app.window_height+=1;
+        engine.save_config(bundle).unwrap();assert_eq!(pending(&engine),Some(notice));
+        let mut bundle=engine.config().unwrap();bundle.app.excluded_course_notice_enabled=false;
+        engine.save_config(bundle).unwrap();assert!(pending(&engine).is_none());
+        let second=courses[1].start_unix_ms;
+        notice_candidate(&engine,&settings,second,second);assert!(pending(&engine).is_none());
+        let mut bundle=engine.config().unwrap();bundle.app.excluded_course_notice_enabled=true;
+        engine.save_config(bundle).unwrap();notice_candidate(&engine,&settings,second,second);assert!(pending(&engine).is_some());
+        engine.pause(true).unwrap();assert!(pending(&engine).is_none());
+    }
+    #[test]
+    fn course_retarget_closes_old_notice_without_releasing_course_opportunity() {
+        let (_fixture,engine,courses,settings)=notice_fixture();let now=courses[0].start_unix_ms;
+        notice_candidate(&engine,&settings,now,now);
+        // 仅课程 UI 自己查询才物化日期；提示路径先前没有写入。
+        {let mut inner=lock(&engine.shared.inner).unwrap();inner.store.as_mut().unwrap().courses(&courses[0].date).unwrap();}
+        engine.change_course(courses[0].id.clone(),"allowed".into()).unwrap();assert!(pending(&engine).is_none());
+        notice_candidate(&engine,&settings,now+1,now+1);assert!(pending(&engine).is_none());
+        let second=courses[1].start_unix_ms;
+        notice_candidate(&engine,&settings,second,second);assert!(pending(&engine).is_some());
+        engine.change_course(courses[1].id.clone(),String::new()).unwrap();assert!(pending(&engine).is_none());
+    }
+    #[test]
+    fn paused_or_disabled_candidates_do_not_consume_notice_opportunity() {
+        let (_fixture,engine,courses,settings)=notice_fixture();let now=courses[0].start_unix_ms;
+        {lock(&engine.shared.inner).unwrap().paused=true;}
+        notice_candidate(&engine,&settings,now,now);assert!(pending(&engine).is_none());
+        {let mut inner=lock(&engine.shared.inner).unwrap();inner.paused=false;inner.store.as_mut().unwrap().bundle.app.excluded_course_notice_enabled=false;}
+        notice_candidate(&engine,&settings,now,now);assert!(pending(&engine).is_none());
+        {lock(&engine.shared.inner).unwrap().store.as_mut().unwrap().bundle.app.excluded_course_notice_enabled=true;}
+        notice_candidate(&engine,&settings,now,now);assert!(pending(&engine).is_some());
+    }
+    #[test]
+    fn notice_signal_wait_is_versioned_and_shutdown_wakes_without_holding_inner() {
+        let engine=VaultEngine::new();let initial=engine.excluded_notice_snapshot().unwrap();
+        engine.signal_excluded_notice();
+        let changed=engine.wait_excluded_notice_change(initial.revision,Duration::from_secs(30)).unwrap();
+        assert!(changed.revision>initial.revision); // 通知发生在 wait 前也不能丢。
+        let waiting=engine.clone();let (started,ready)=mpsc::channel();
+        let thread=thread::spawn(move||{started.send(()).unwrap();waiting.wait_excluded_notice_change(changed.revision,Duration::from_secs(3)).unwrap()});
+        ready.recv().unwrap();engine.shutdown();let stopped=thread.join().unwrap();assert!(stopped.shutdown && stopped.notice.is_none());
+        assert!(engine.wait_excluded_notice_change(stopped.revision,Duration::ZERO).unwrap().shutdown);
     }
     #[test]
     fn rejected_event_never_calls_metadata_opener_and_delayed_etw_does_not_backfill() {
@@ -584,12 +779,12 @@ fn worker_loop(shared:Arc<Shared>,stop:Arc<AtomicBool>) {
                             if stop.load(Ordering::Acquire) || inner.switching || inner.shutdown {return Ok(());}
                             inner.store.as_ref().ok_or("数据目录尚未配置")?.fail(&task,&error.message,error.terminal)
                         })();
-                        if let Err(error)=failed {if let Ok(mut inner)=lock(&shared.inner) {inner.worker_error=Some(bounded(error));}}
+                        if let Err(error)=failed {if let Ok(mut inner)=lock(&shared.inner) {inner.worker_error=Some(bounded(error));shared.invalidate_notice(&mut inner);}}
                     },
                 }
             }
             Ok(None)=>{let guard=shared.wait.lock().unwrap_or_else(|p|p.into_inner());let _wait=shared.wake.wait_timeout(guard,Duration::from_millis(250));}
-            Err(error)=>{if let Ok(mut inner)=lock(&shared.inner) {inner.worker_error=Some(bounded(error));}break;}
+            Err(error)=>{if let Ok(mut inner)=lock(&shared.inner) {inner.worker_error=Some(bounded(error));shared.invalidate_notice(&mut inner);}break;}
         }
     }
 }

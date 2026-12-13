@@ -83,22 +83,46 @@ fn install_paths(settings: &CaptureSettings) -> Vec<String> {
 fn fresh_event(observed:u64,actual:u64,observed_after:u64,actual_after:u64)->bool {
     observed>observed_after && actual>actual_after
 }
-fn admission(inner:&crate::engine::Inner,settings:&CaptureSettings,event:&probe::model::FileEvent)->Result<bool,String> {
+fn admission(inner:&crate::engine::Inner,settings:&CaptureSettings,event:&probe::model::FileEvent)->Result<crate::storage::CaptureAdmission,String> {
+    use crate::storage::CaptureAdmission;
     if inner.paused || inner.switching || inner.shutdown
-        || !fresh_event(event.observed_unix_ms,event.event_unix_ms,inner.capture_resume_after,inner.capture_event_after) {return Ok(false);}
+        || !fresh_event(event.observed_unix_ms,event.event_unix_ms,inner.capture_resume_after,inner.capture_event_after) {return Ok(CaptureAdmission::Rejected);}
     let store=inner.store.as_ref().ok_or("数据目录未配置")?;
-    if &store.settings!=settings {return Ok(false);}
-    store.capture_allowed(event.event_unix_ms)
+    if &store.settings!=settings {return Ok(CaptureAdmission::Rejected);}
+    store.capture_admission(event.event_unix_ms)
 }
 
 pub(crate) fn admitted_source<T>(shared:&Shared,settings:&CaptureSettings,event:&probe::model::FileEvent,stop:&AtomicBool,
     open:impl FnOnce()->Result<T,String>)->Result<Option<T>,String> {
+    admitted_source_at(shared,settings,event,stop,crate::storage::now_ms,open)
+}
+pub(crate) fn admitted_source_at<T>(shared:&Shared,settings:&CaptureSettings,event:&probe::model::FileEvent,stop:&AtomicBool,
+    now:impl FnOnce()->u64,open:impl FnOnce()->Result<T,String>)->Result<Option<T>,String> {
+    use crate::storage::CaptureAdmission;
     // 调课与首次打开串行，但不能在阻塞 I/O 期间持有 worker 所需的 inner 锁。
     let _course=lock(&shared.course_admission)?;
-    let inner=lock(&shared.inner)?;
-    if stop.load(Ordering::Acquire) || !admission(&inner,settings,event)? {return Ok(None);}
-    drop(inner);
-    open().map(Some)
+    let mut inner=lock(&shared.inner)?;
+    if stop.load(Ordering::Acquire) {return Ok(None);}
+    match admission(&inner,settings,event)? {
+        CaptureAdmission::Allowed=>{drop(inner);open().map(Some)},
+        CaptureAdmission::Rejected=>Ok(None),
+        CaptureAdmission::Excluded(course)=>{
+            let now=now();
+            // 与首次 metadata opener 共用原有准入锁；仅明确的科目排除可登记提示。
+            shared.refresh_notice(&mut inner,now)?;
+            if crate::notice::state::eligible(&inner) && course.contains(event.event_unix_ms) && course.contains(now) {
+                let store=inner.store.as_ref().ok_or("数据目录未配置")?;
+                if store.bundle.app.excluded_course_notice_enabled
+                    && matches!(store.capture_admission(now)?,CaptureAdmission::Excluded(ref current) if current==&course) {
+                    let root=store._root_guard.identity()?;
+                    let inner=&mut *inner;
+                    let app=&inner.store.as_ref().ok_or("数据目录未配置")?.bundle.app;
+                    if inner.excluded_notice.register(root,inner.notice_root_generation,course,app,now)? {shared.notice_signal.notify()?;}
+                }
+            }
+            Ok(None)
+        },
+    }
 }
 
 /// 原始事件队列严格有界；ETW 回调只解析/关联/try_send，不做摘要、复制或 DB。

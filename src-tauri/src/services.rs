@@ -17,7 +17,7 @@ impl Services {
 	pub fn new() -> Self {
 		Self { engine: VaultEngine::new(), files: FsJobs::new(), startup_error: Mutex::new(None), mutation: Mutex::new(()), stopping: AtomicBool::new(false), exit_ready: AtomicBool::new(false) }
 	}
-	pub fn shutdown(&self) { self.stopping.store(true, Ordering::Release); self.files.shutdown(); self.engine.shutdown(); }
+	pub fn shutdown(&self) { self.stopping.store(true, Ordering::Release); self.engine.signal_excluded_notice(); self.files.shutdown(); self.engine.shutdown(); }
 }
 
 const TRAY_ACTIVITY_DURATION: Duration = Duration::from_secs(10);

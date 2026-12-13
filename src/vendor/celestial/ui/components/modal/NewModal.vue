@@ -1,4 +1,4 @@
-<!-- CelesVault adaptation, 2026-11-14; see vendor/celestial/provenance/origin-manifest.json for source and licenses. -->
+<!-- CelesVault adaptation, 2026-11-14; optional focus controls, 2026-12-13; see vendor/celestial/provenance/origin-manifest.json for source and licenses. -->
 <template>
 	<Teleport to="body">
 		<div
@@ -172,6 +172,10 @@ const props = withDefaults(
 		fade?: 'standard' | 'warning' | 'danger'
 		closeOnEsc?: boolean
 		closeOnClickOutside?: boolean
+		/** Disable automatic focus when showing a non-activating auxiliary window. */
+		focusOnShow?: boolean
+		/** Disable automatic focus restoration when closing an auxiliary window. */
+		restoreFocus?: boolean
 		warnOnClose?: boolean
 		header?: string
 		hideHeader?: boolean
@@ -199,6 +203,8 @@ const props = withDefaults(
 		fade: undefined,
 		closeOnClickOutside: true,
 		closeOnEsc: true,
+		focusOnShow: true,
+		restoreFocus: true,
 		warnOnClose: false,
 		header: undefined,
 		hideHeader: false,
@@ -306,6 +312,7 @@ function show(event?: MouseEvent) {
 	setTimeout(() => {
 		visible.value = true
 		nextTick(() => {
+			if (!props.focusOnShow || !open.value || !visible.value) return
 			const focusable = getFocusableElements()
 			if (focusable.length > 0) {
 				focusable[0].focus()
@@ -333,7 +340,7 @@ function hide(): boolean {
 	}
 	window.removeEventListener('keydown', handleWindowKeyDown)
 	window.removeEventListener('mousedown', updateMousePosition)
-	if (previousFocusEl instanceof HTMLElement) {
+	if (props.restoreFocus && previousFocusEl instanceof HTMLElement) {
 		previousFocusEl.focus()
 	}
 	previousFocusEl = null

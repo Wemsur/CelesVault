@@ -2,6 +2,8 @@ use serde::Serialize;
 
 mod api;
 pub use api::*;
+mod notice;
+pub use notice::{ExcludedCourseNotice, ExcludedNoticeUpdate};
 mod config;
 mod library;
 mod timetable;

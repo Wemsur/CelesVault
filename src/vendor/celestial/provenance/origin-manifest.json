@@ -260,7 +260,7 @@
 			"source": "packages/ui/src/components/modal/NewModal.vue",
 			"source_head": "3a384015be700fc3eba3351dd4a3339bc3a9d31d",
 			"source_sha256": "99c8345efa577cd97f58425e61d63d0a50a532b760abc4e07c85e8be29f41601",
-			"vendored_sha256": "7185047f6be795f39ee4a84117050b3d6cbb577359926a0e28fa1f102c5ae6bd",
+			"vendored_sha256": "3d75b643c1bbebba4b5e2452def8dd8723af2f731fbf7c5d1d98d669a8307abf",
 			"license": "GPL-3.0-only",
 			"modifications": [
 				"Import only copied button.",
@@ -270,7 +270,8 @@
 				"Remove translation formatter.",
 				"Literal Chinese close label.",
 				"Remove unrelated English fallback.",
-				"Remove undeclared legacy default from typed withDefaults."
+				"Remove undeclared legacy default from typed withDefaults.",
+				"2026-12-13: 新增默认开启的 focusOnShow、restoreFocus，允许独立提示窗禁用自动聚焦和焦点恢复。"
 			]
 		},
 		{
