@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import type { PlatformClient, RuntimeInfo, WindowState } from './types'
 import type { EngineStatus, ArchiveItem, CaptureSettings, DriveInfo, DirectoryView, CopyJob, ConfigBundle, CourseView, LibraryPage, ArchiveDetail, Timetable, CopyPlan, FileRecovery } from './vault-types'
 
@@ -7,6 +8,7 @@ export function createNativeAdapter(): PlatformClient {
 	return {
 		mode: 'native',
 		window: {
+			startDragging: () => getCurrentWindow().startDragging(),
 			setScale: percent => invoke('set_interface_scale', { percent }),
 			getState: () => invoke<WindowState>('window_state'), minimize: () => invoke('minimize_window'),
 			toggleMaximize: () => invoke('toggle_maximize_window'), hide: () => invoke('hide_window'),

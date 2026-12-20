@@ -12,6 +12,7 @@ button, a, input { -webkit-tap-highlight-color: transparent; }
 .vault-app { --top-bar-height: 3rem; --left-bar-width: 4rem; height: 100%; }
 .vault-shell { display: grid; grid-template: 'top top' var(--top-bar-height) 'nav content' minmax(0, 1fr) / var(--left-bar-width) minmax(0, 1fr); background: var(--color-raised-bg); }
 .vault-topbar { grid-area: top; padding-right: var(--window-controls-width, 0px); display: flex; align-items: center; gap: 1rem; padding-left: .75rem; min-width: 0; z-index: 30; position: relative; }
+.vault-native-titlebar { touch-action: none; }
 .vault-brand { display: flex; align-items: center; flex-shrink: 0; font-size: 1.25rem; font-weight: 600; color: var(--color-contrast); user-select: none; }
 .vault-search { position: absolute; left: 50%; transform: translateX(-50%); width: min(25rem, max(8rem, calc(100% - 2 * max(12rem, calc(var(--window-controls-width, 0px) + 5rem))))); min-width: 0; }
 .vault-search-control { position: relative; }

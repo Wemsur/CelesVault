@@ -14,6 +14,7 @@ export function createPreviewAdapter(): PlatformClient {
 	return {
 		mode: 'preview', demo: true,
 		window: {
+			startDragging: unavailable,
 			async setScale(percent) {
 				if (!Number.isInteger(percent) || percent < 75 || percent > 200) throw new Error('应用缩放应为75–200%的整数')
 				document.documentElement.style.setProperty('zoom', String(percent / 100))

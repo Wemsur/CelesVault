@@ -17,6 +17,21 @@ const isHome = computed(() => route.name === 'home')
 const nextDirection = computed(() => vault.config.app.homeDirection === 'horizontal' ? 'vertical' : 'horizontal')
 const directionLabel = computed(() => nextDirection.value === 'vertical' ? '切换为上下分屏' : '切换为左右分屏')
 function toggleDirection() { vault.persistApp(platform, { homeDirection: nextDirection.value }) }
+function titlebarAction(event: MouseEvent, maximize = false) {
+	if (platform.mode !== 'native' || event.button !== 0 || event.defaultPrevented) return
+	const target = event.target
+	if (!(target instanceof Element) || target.closest('[data-tauri-drag-region-exclude], button, a, input, textarea, select, [role="button"], [contenteditable]')) return
+	event.preventDefault()
+	const action = maximize ? platform.window.toggleMaximize() : platform.window.startDragging()
+	void action.catch(failure => { vault.error = `窗口拖动或还原失败：${String(failure)}` })
+}
+function titlebarPointerDown(event: PointerEvent) {
+	// 鼠标保留 mousedown 的双击计数；触摸/笔直接启动，阻止重复的兼容鼠标事件。
+	if (event.pointerType !== 'mouse' && event.isPrimary) titlebarAction(event)
+}
+function titlebarMouseDown(event: MouseEvent) {
+	if (event.detail === 1 || event.detail === 2) titlebarAction(event, event.detail === 2)
+}
 watch(() => route.name, name => {
 	vault.targetContext = name === 'library' ? 'library' : 'home'
 	if (platform.mode === 'native') {
@@ -28,8 +43,8 @@ watch(() => route.name, name => {
 </script>
 <template>
 	<div class="vault-app vault-shell" :class="{'vault-demo-shell':platform.demo}" :style="{ '--window-controls-width': `${windowControlsWidth}px` }">
-		<header class="vault-topbar" data-tauri-drag-region>
-			<div class="vault-brand" data-tauri-drag-region><span>CelesVault</span></div>
+		<header class="vault-topbar" :class="{'vault-native-titlebar':platform.mode==='native'}" @pointerdown="titlebarPointerDown" @mousedown="titlebarMouseDown">
+			<div class="vault-brand"><span>CelesVault</span></div>
 			<div class="vault-search" data-tauri-drag-region-exclude><GlobalSearch /></div>
 			<span v-if="platform.mode === 'preview'" class="vault-preview-label">{{platform.demo?'内存演示':'浏览器预览'}}</span>
 			<div v-if="isHome" class="vault-direction" data-tauri-drag-region-exclude><IconButton :label="directionLabel" :title="directionLabel" type="quiet" @click="toggleDirection"><SquareSplitHorizontalIcon :class="{ 'rotate-90': nextDirection === 'vertical' }" /></IconButton></div>

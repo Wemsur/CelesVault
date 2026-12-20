@@ -11,7 +11,7 @@ export interface PlatformClient {
 	readonly mode: 'native' | 'preview'
 	/** Only the DEV browser adapter provides in-memory interaction fixtures. */
 	readonly demo?: boolean
-	window: { setScale(percent: number): Promise<void>; getState(): Promise<WindowState>; minimize(): Promise<void>; toggleMaximize(): Promise<void>; hide(): Promise<void>; onStateChanged(listener: (state: WindowState) => void): Promise<Unlisten> }
+	window: { startDragging(): Promise<void>; setScale(percent: number): Promise<void>; getState(): Promise<WindowState>; minimize(): Promise<void>; toggleMaximize(): Promise<void>; hide(): Promise<void>; onStateChanged(listener: (state: WindowState) => void): Promise<Unlisten> }
 	app: { getRuntimeInfo(): Promise<RuntimeInfo> }
 	vault: {
 		status(): Promise<EngineStatus>; chooseRoot(): Promise<EngineStatus | null>; today(): Promise<ArchiveItem[]>
